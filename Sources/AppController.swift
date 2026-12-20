@@ -807,9 +807,9 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             var netSecondLine: String? = nil
             if opts.showNet, barSystem.netValid {
                 if opts.netShowBoth {
-                    // 上下两行：第一行末尾放下载，第二行放上传
-                    byToken["net"] = "↓\(X1EFormat.rate(barSystem.rxBps))"
-                    netSecondLine = "↑\(X1EFormat.rate(barSystem.txBps))"
+                    // 参照旧 X1EStatus：上行「↑ 上传」、下行「↓ 下载」
+                    byToken["net"] = "↑\(X1EFormat.rate(barSystem.txBps))"
+                    netSecondLine = "↓\(X1EFormat.rate(barSystem.rxBps))"
                 } else {
                     byToken["net"] = "↓\(fixedRate(barSystem.rxBps))"
                 }
@@ -830,7 +830,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         let fontSize: CGFloat = isMultiline ? 9.5 : 12
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byWordWrapping
-        para.alignment = .center
+        para.alignment = isMultiline ? .right : .left
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium),
             .paragraphStyle: para
