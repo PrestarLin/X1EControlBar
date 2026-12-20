@@ -766,15 +766,9 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         } else {
             symbolName = "battery.75percent"
         }
-        if opts.showPlugIcon || forceIconFallback {
-            if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "X1E 电源与散热状态") {
-                image.isTemplate = true
-                button.image = image
-                button.imagePosition = .imageLeading
-            }
-        } else {
-            button.image = nil
-        }
+        // 图标（可选）随后并入自绘图片，这里先清空按钮自带图标
+        button.image = nil
+        let includeIcon = (opts.showPlugIcon || forceIconFallback)
 
         let tempText = thermal.tsensValid ? String(format: "%.0f°C", thermal.maxTempC) : "--°C"
         let fanPrefix: String
@@ -790,55 +784,93 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         let autoBadge = isAutoQuietActive ? " | \(autoGovernor.stage.shortTag)" : ""
         let ecBoardTip = thermal.ecTempC >= 0 ? " | 板温 \(thermal.ecTempC)°C" : ""
 
-        let titleText: String
-        if opts.isTextEmpty {
-            titleText = ""
-        } else {
-            // 按用户自定义顺序（store/currentDisplayOrder）拼装各文字项；网速用定宽避免抖动
-            var byToken: [String: String] = [:]
-            if opts.showBattery { byToken["battery"] = "\(battery.percent)%\(limitBadge)" }
-            if opts.showCpuPower { byToken["cpupower"] = cpuPowerText }
-            if opts.showCpuUsage, barSystem.cpuValid { byToken["cpuusage"] = String(format: "CPU %.0f%%", barSystem.cpuTotalPct) }
-            if opts.showMemory, barSystem.memValid { byToken["memory"] = "内存 \(Int(barSystem.memUsedPct.rounded()))%" }
-            if opts.showGpu, barSystem.gpuValid { byToken["gpu"] = "GPU \(barSystem.gpuFreqMhz)M" }
-            if opts.showTemperature { byToken["temp"] = tempText }
-            if opts.showFan { byToken["fan"] = fanText }
-            if opts.showCurrent { byToken["current"] = currentSigned }
-            var netSecondLine: String? = nil
-            if opts.showNet, barSystem.netValid {
-                if opts.netShowBoth {
-                    // 参照旧 X1EStatus：上行「↑ 上传」、下行「↓ 下载」
-                    byToken["net"] = "↑\(X1EFormat.rate(barSystem.txBps))"
-                    netSecondLine = "↓\(X1EFormat.rate(barSystem.rxBps))"
-                } else {
-                    byToken["net"] = "↓\(fixedRate(barSystem.rxBps))"
-                }
-            }
-            var parts: [String] = []
-            for token in currentDisplayOrder {
-                if let v = byToken[token], !v.isEmpty { parts.append(v) }
-            }
-            let firstLine = parts.isEmpty ? "" : " " + parts.joined(separator: " · ")
-            if let second = netSecondLine {
-                titleText = (firstLine.isEmpty ? "" : firstLine + "\n") + second
+        // 组装两行文字：line1 为常规项（按自定义顺序），line2 为网速上传行（可选）
+        var byToken: [String: String] = [:]
+        if opts.showBattery { byToken["battery"] = "\(battery.percent)%\(limitBadge)" }
+        if opts.showCpuPower { byToken["cpupower"] = cpuPowerText }
+        if opts.showCpuUsage, barSystem.cpuValid { byToken["cpuusage"] = String(format: "CPU %.0f%%", barSystem.cpuTotalPct) }
+        if opts.showMemory, barSystem.memValid { byToken["memory"] = "内存 \(Int(barSystem.memUsedPct.rounded()))%" }
+        if opts.showGpu, barSystem.gpuValid { byToken["gpu"] = "GPU \(barSystem.gpuFreqMhz)M" }
+        if opts.showTemperature { byToken["temp"] = tempText }
+        if opts.showFan { byToken["fan"] = fanText }
+        if opts.showCurrent { byToken["current"] = currentSigned }
+        var line1Net: String? = nil
+        var line2: String? = nil
+        if opts.showNet, barSystem.netValid {
+            if opts.netShowBoth {
+                // 参照旧 X1EStatus：上行「↑ 上传」在 line1 末尾，下行「↓ 下载」在 line2
+                line1Net = "↑\(X1EFormat.rate(barSystem.txBps))"
+                line2 = "↓\(X1EFormat.rate(barSystem.rxBps))"
             } else {
-                titleText = firstLine
+                byToken["net"] = "↓\(fixedRate(barSystem.rxBps))"
             }
         }
+        var parts: [String] = []
+        for token in currentDisplayOrder {
+            if token == "net", let n = line1Net { parts.append(n); continue }
+            if let v = byToken[token], !v.isEmpty { parts.append(v) }
+        }
+        let line1 = parts.isEmpty ? "" : parts.joined(separator: " · ")
 
-        let isMultiline = titleText.contains("\n")
-        let fontSize: CGFloat = isMultiline ? 9.5 : 12
-        let para = NSMutableParagraphStyle()
-        para.lineBreakMode = .byWordWrapping
-        para.alignment = isMultiline ? .right : .left
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium),
-            .paragraphStyle: para
-        ]
-        button.cell?.wraps = isMultiline
-        button.cell?.isScrollable = false
-        button.attributedTitle = NSAttributedString(string: titleText, attributes: attrs)
+        // 用自绘 template 图片渲染，彻底避免 NSButton 文字自动折行导致其它项错行
+        let multiline = (line2 != nil)
+        let baseFontSize: CGFloat = multiline ? 9.5 : 12
+        let attr1 = NSAttributedString(string: line1, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: baseFontSize, weight: .medium),
+            .foregroundColor: NSColor.black
+        ])
+        let attr2 = line2.map { NSAttributedString(string: $0, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: baseFontSize, weight: .medium),
+            .foregroundColor: NSColor.black
+        ]) }
+        button.attributedTitle = NSAttributedString(string: "")
+        let iconImage = includeIcon ? NSImage(systemSymbolName: symbolName, accessibilityDescription: "X1E 电源与散热状态") : nil
+        if let img = renderStatusBarImage(attr1: attr1, attr2: attr2, icon: iconImage) {
+            img.isTemplate = true
+            button.image = img
+            button.imagePosition = .imageOnly
+            statusItem.length = NSStatusItem.variableLength
+        }
         button.toolTip = "电量 \(battery.percent)% | CPU \(cpuPowerText) (\(cpuPower.source.shortBadge)) | \(battery.stateLabel) \(currentSigned) | 限充 \(battery.limitStopSoc)% | SoC \(tempText)\(ecBoardTip) | 风扇 \(fanText) RPM\(autoBadge)\n左键打开仪表盘 · 右键快捷菜单"
+    }
+
+    /// 把状态栏文字（可两行）自绘成 template 图片；两行时 line1 显示常规项、line2 显示网速下载。
+    private func renderStatusBarImage(attr1: NSAttributedString, attr2: NSAttributedString?, icon: NSImage?) -> NSImage? {
+        let s1 = attr1.size()
+        let s2 = attr2?.size() ?? .zero
+        let lineH = max(s1.height, s2.height)
+        let textHeight: CGFloat = attr2 != nil ? lineH * 2 : lineH
+        let iconSize: CGFloat = 15
+        let iconGap: CGFloat = 4
+        let iconW: CGFloat = (icon != nil) ? iconSize + iconGap : 0
+        let textW = max(s1.width, s2.width)
+        let padX: CGFloat = 2
+        let width = iconW + textW + padX * 2
+        let height = max(textHeight, iconSize)
+        guard width > 0, height > 0 else { return nil }
+        let size = NSSize(width: ceil(width), height: ceil(height))
+        let image = NSImage(size: size)
+        image.lockFocus()
+        if let ctx = NSGraphicsContext.current?.cgContext {
+            ctx.clear(CGRect(origin: .zero, size: size))
+            // 图标（垂直居中靠左）
+            if let icon = icon {
+                let iconRect = NSRect(x: padX, y: (height - iconSize) / 2, width: iconSize, height: iconSize)
+                icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+            }
+            let textX0 = padX + iconW
+            // 单行：文字左对齐；两行：右对齐（与旧项目一致），第一行在上
+            if let a2 = attr2 {
+                let x1 = textX0 + textW - s1.width
+                attr1.draw(at: NSPoint(x: x1, y: lineH))
+                let x2 = textX0 + textW - s2.width
+                a2.draw(at: NSPoint(x: x2, y: 0))
+            } else {
+                attr1.draw(at: NSPoint(x: textX0, y: (height - s1.height) / 2))
+            }
+        }
+        image.unlockFocus()
+        return image
     }
 
     // MARK: - DashboardActionDelegate 交互处理
