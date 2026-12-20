@@ -24,15 +24,9 @@ struct DashboardView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 6)
 
-            Picker("", selection: $store.activeTab) {
-                ForEach(TelemetryStore.DashboardTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            tabSwitcher
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
 
             Divider().opacity(0.5)
 
@@ -63,6 +57,35 @@ struct DashboardView: View {
                 )
             }
         }
+    }
+
+    /// 自绘分段控件（比系统 NSSegmentedControl 更贴合磨砂卡片风格，且可离屏渲染）
+    private var tabSwitcher: some View {
+        HStack(spacing: 2) {
+            ForEach(TelemetryStore.DashboardTab.allCases) { tab in
+                let selected = store.activeTab == tab
+                Button {
+                    store.activeTab = tab
+                } label: {
+                    Text(tab.rawValue)
+                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(selected ? Color.primary.opacity(0.14) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
     }
 
     private var cardsStack: some View {
@@ -145,7 +168,7 @@ struct DashboardView: View {
                 HStack(spacing: 5) {
                     Text("Yoga Slim 7x 控制台")
                         .font(.system(size: 13.5, weight: .bold))
-                    Text("v1.4")
+                    Text("v1.5")
                         .font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 5)
