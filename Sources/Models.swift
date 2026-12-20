@@ -417,23 +417,24 @@ struct StatusBarDisplayOptions: Equatable {
     var showTemperature: Bool = true
     var showFan: Bool = true
     var showCurrent: Bool = false
+    var showPlugIcon: Bool = true
 
     static let `default` = StatusBarDisplayOptions()
 
-    /// 是否全部关闭（此时菜单栏只剩图标）
-    var isEmpty: Bool {
+    /// 是否全部关闭（此时菜单栏只剩文字/空白）
+    var isTextEmpty: Bool {
         !showBattery && !showCpuPower && !showTemperature && !showFan && !showCurrent
     }
 
     var summary: String {
-        if isEmpty { return "仅图标" }
         var parts: [String] = []
+        if showPlugIcon { parts.append("图标") }
         if showBattery { parts.append("电量") }
         if showCpuPower { parts.append("功率") }
         if showTemperature { parts.append("温度") }
         if showFan { parts.append("风扇") }
         if showCurrent { parts.append("电流") }
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? "仅图标" : parts.joined(separator: " · ")
     }
 }
 

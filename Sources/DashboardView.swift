@@ -698,6 +698,10 @@ struct DashboardView: View {
                         var o = store.displayOptions; o.showBattery.toggle()
                         store.actionDelegate?.handleSetDisplayOptions(o)
                     }
+                    displayToggleRow("状态图标（电池 / 电源插头）", isOn: store.displayOptions.showPlugIcon) {
+                        var o = store.displayOptions; o.showPlugIcon.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
                     displayToggleRow("CPU 实时功率", isOn: store.displayOptions.showCpuPower) {
                         var o = store.displayOptions; o.showCpuPower.toggle()
                         store.actionDelegate?.handleSetDisplayOptions(o)

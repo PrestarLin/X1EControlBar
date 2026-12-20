@@ -12,6 +12,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         static let showBarTemperature = "showBarTemperature"
         static let showBarFan = "showBarFan"
         static let showBarCurrent = "showBarCurrent"
+        static let showBarPlugIcon = "showBarPlugIcon"
         static let autoRestoreOnLaunch = "autoRestoreOnLaunch"
         static let savedBatteryLimit = "savedBatteryLimit"
         static let savedThermalProfile = "savedThermalProfile"
@@ -78,7 +79,8 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
                 showCpuPower: defaults.object(forKey: PrefKeys.showBarCpuPower) as? Bool ?? true,
                 showTemperature: defaults.object(forKey: PrefKeys.showBarTemperature) as? Bool ?? true,
                 showFan: defaults.object(forKey: PrefKeys.showBarFan) as? Bool ?? true,
-                showCurrent: defaults.object(forKey: PrefKeys.showBarCurrent) as? Bool ?? false
+                showCurrent: defaults.object(forKey: PrefKeys.showBarCurrent) as? Bool ?? false,
+                showPlugIcon: defaults.object(forKey: PrefKeys.showBarPlugIcon) as? Bool ?? true
             )
         }
         set {
@@ -87,6 +89,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             defaults.set(newValue.showTemperature, forKey: PrefKeys.showBarTemperature)
             defaults.set(newValue.showFan, forKey: PrefKeys.showBarFan)
             defaults.set(newValue.showCurrent, forKey: PrefKeys.showBarCurrent)
+            defaults.set(newValue.showPlugIcon, forKey: PrefKeys.showBarPlugIcon)
             defaults.removeObject(forKey: PrefKeys.displayStyle)
         }
     }
@@ -699,6 +702,10 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
 
     private func updateStatusBarAppearance() {
         guard let button = statusItem.button else { return }
+        let opts = currentDisplayOptions
+        // 菜单栏项始终可见，避免全部关闭后用户无法再点开恢复；全关时回退显示图标
+        statusItem.isVisible = true
+        let forceIconFallback = (opts.isTextEmpty && !opts.showPlugIcon)
 
         let symbolName: String
         if battery.isLimited && battery.shipLimitHeld {
@@ -708,10 +715,14 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         } else {
             symbolName = "battery.75percent"
         }
-        if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "X1E 电源与散热状态") {
-            image.isTemplate = true
-            button.image = image
-            button.imagePosition = .imageLeading
+        if opts.showPlugIcon || forceIconFallback {
+            if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "X1E 电源与散热状态") {
+                image.isTemplate = true
+                button.image = image
+                button.imagePosition = .imageLeading
+            }
+        } else {
+            button.image = nil
         }
 
         let tempText = thermal.tsensValid ? String(format: "%.0f°C", thermal.maxTempC) : "--°C"
@@ -729,8 +740,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         let ecBoardTip = thermal.ecTempC >= 0 ? " | 板温 \(thermal.ecTempC)°C" : ""
 
         let titleText: String
-        let opts = currentDisplayOptions
-        if opts.isEmpty {
+        if opts.isTextEmpty {
             titleText = ""
         } else {
             var parts: [String] = []
