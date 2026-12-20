@@ -784,44 +784,46 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         let autoBadge = isAutoQuietActive ? " | \(autoGovernor.stage.shortTag)" : ""
         let ecBoardTip = thermal.ecTempC >= 0 ? " | 板温 \(thermal.ecTempC)°C" : ""
 
-        // 组装两行文字：line1 为常规项（按自定义顺序），line2 为网速上传行（可选）
-        var byToken: [String: String] = [:]
-        if opts.showBattery { byToken["battery"] = "\(battery.percent)%\(limitBadge)" }
-        if opts.showCpuPower { byToken["cpupower"] = cpuPowerText }
-        if opts.showCpuUsage, barSystem.cpuValid { byToken["cpuusage"] = String(format: "CPU %.0f%%", barSystem.cpuTotalPct) }
-        if opts.showMemory, barSystem.memValid { byToken["memory"] = "内存 \(Int(barSystem.memUsedPct.rounded()))%" }
-        if opts.showGpu, barSystem.gpuValid { byToken["gpu"] = "GPU \(barSystem.gpuFreqMhz)M" }
-        if opts.showTemperature { byToken["temp"] = tempText }
-        if opts.showFan { byToken["fan"] = fanText }
-        if opts.showCurrent { byToken["current"] = currentSigned }
-        // 常规项按自定义顺序拼成一行（居中显示、保持原字号）；网速单独处理
-        var parts: [String] = []
-        for token in currentDisplayOrder {
-            if token == "net" { continue }
-            if let v = byToken[token], !v.isEmpty { parts.append(v) }
+        // 每项给出「实际值」与「模板最宽值」；模板用于锁定固定列宽，避免数值位数变化导致整条菜单栏抖动
+        var actual: [String: String] = [:]
+        var template: [String: String] = [:]
+        func setItem(_ token: String, _ act: String, _ tpl: String) { actual[token] = act; template[token] = tpl }
+        if opts.showBattery { setItem("battery", "\(battery.percent)%\(limitBadge)", "100%(100%)") }
+        if opts.showCpuPower { setItem("cpupower", cpuPowerText, "99.9W") }
+        if opts.showCpuUsage { setItem("cpuusage", barSystem.cpuValid ? String(format: "CPU %.0f%%", barSystem.cpuTotalPct) : "CPU --%", "CPU 100%") }
+        if opts.showMemory { setItem("memory", barSystem.memValid ? "内存 \(Int(barSystem.memUsedPct.rounded()))%" : "内存 --%", "内存 100%") }
+        if opts.showGpu { setItem("gpu", barSystem.gpuValid ? "GPU \(barSystem.gpuFreqMhz)M" : "GPU --M", "GPU 1500M") }
+        if opts.showTemperature { setItem("temp", tempText, "100°C") }
+        if opts.showFan { setItem("fan", fanText, "9999") }
+        if opts.showCurrent { setItem("current", currentSigned, "+9999 mA") }
+
+        // 常规项按自定义顺序，逐项锁定列宽
+        var ordered: [(act: String, tpl: String)] = []
+        for token in currentDisplayOrder where token != "net" {
+            if let a = actual[token], let t = template[token] { ordered.append((a, t)) }
         }
-        let useDualNet = (opts.showNet && barSystem.netValid && opts.netShowBoth)
-        if opts.showNet, barSystem.netValid, !opts.netShowBoth {
-            parts.append("↓\(fixedRate(barSystem.rxBps))")
+        // 单行网速作为普通项追加（固定宽）
+        let singleNet = (opts.showNet && !opts.netShowBoth)
+        if singleNet {
+            ordered.append((barSystem.netValid ? "↓\(fixedRate(barSystem.rxBps))" : "↓--", "↓999.9 MB/s"))
         }
-        let textLine = parts.joined(separator: " · ")
+
+        // 双行网速：始终保留两行高度（即使暂不可用显示 --），避免行数切换导致高度跳动
+        let dualNet = opts.showNet && opts.netShowBoth
+        let netUp = barSystem.netValid ? "↑\(X1EFormat.rate(barSystem.txBps))" : "↑--"
+        let netDown = barSystem.netValid ? "↓\(X1EFormat.rate(barSystem.rxBps))" : "↓--"
+        let netUpTpl = "↑999.9 MB/s"
+        let netDownTpl = "↓999.9 MB/s"
 
         let mainFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         let netFont = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
-        let attrText = NSAttributedString(string: textLine, attributes: [
-            .font: mainFont, .foregroundColor: NSColor.black
-        ])
-        var netLines: [NSAttributedString] = []
-        if useDualNet {
-            netLines = [
-                NSAttributedString(string: "↑\(X1EFormat.rate(barSystem.txBps))", attributes: [.font: netFont, .foregroundColor: NSColor.black]),
-                NSAttributedString(string: "↓\(X1EFormat.rate(barSystem.rxBps))", attributes: [.font: netFont, .foregroundColor: NSColor.black])
-            ]
-        }
+        let sepW = (" · " as NSString).size(withAttributes: [.font: mainFont]).width
 
         button.attributedTitle = NSAttributedString(string: "")
         let iconImage = includeIcon ? NSImage(systemSymbolName: symbolName, accessibilityDescription: "X1E 电源与散热状态") : nil
-        if let img = renderStatusBarImage(text: attrText, netLines: netLines, icon: iconImage) {
+        if let img = renderStatusBarFixed(ordered: ordered, dualNet: dualNet, netUp: netUp, netDown: netDown,
+                                          netUpTpl: netUpTpl, netDownTpl: netDownTpl,
+                                          mainFont: mainFont, netFont: netFont, sepW: sepW, icon: iconImage) {
             img.isTemplate = true
             button.image = img
             button.imagePosition = .imageOnly
@@ -830,21 +832,32 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         button.toolTip = "电量 \(battery.percent)% | CPU \(cpuPowerText) (\(cpuPower.source.shortBadge)) | \(battery.stateLabel) \(currentSigned) | 限充 \(battery.limitStopSoc)% | SoC \(tempText)\(ecBoardTip) | 风扇 \(fanText) RPM\(autoBadge)\n左键打开仪表盘 · 右键快捷菜单"
     }
 
-    /// 把状态栏文字（可两行）自绘成 template 图片；两行时 line1 显示常规项、line2 显示网速下载。
-    /// 自绘状态栏图片：图标 + 常规项（垂直居中、原字号）+ 可选网速两行块（右侧上下、较小字号）。
-    private func renderStatusBarImage(text: NSAttributedString, netLines: [NSAttributedString], icon: NSImage?) -> NSImage? {
-        let textSize = text.size()
-        let iconSize: CGFloat = 15
-        let iconGap: CGFloat = 4
+    /// 固定尺寸自绘状态栏图片：每个常规项占据其模板宽度的一列（内容左对齐，列宽恒定），
+    /// 双行网速块固定占用两行高度与固定列宽。整条宽度/高度不随数值变化，避免菜单栏跳动。
+    private func renderStatusBarFixed(ordered: [(act: String, tpl: String)],
+                                      dualNet: Bool, netUp: String, netDown: String,
+                                      netUpTpl: String, netDownTpl: String,
+                                      mainFont: NSFont, netFont: NSFont, sepW: CGFloat,
+                                      icon: NSImage?) -> NSImage? {
+        // 每列宽度 = 模板宽度
+        let colWidths = ordered.map { ($0.tpl as NSString).size(withAttributes: [.font: mainFont]).width }
+        let textTotalW = colWidths.reduce(0, +) + sepW * CGFloat(max(0, ordered.count - 1))
+        let iconSize: CGFloat = 15, iconGap: CGFloat = 4
         let iconW: CGFloat = icon != nil ? iconSize + iconGap : 0
         let padX: CGFloat = 2
-        let netTextW = netLines.map { $0.size().width }.max() ?? 0
-        let netLineH = netLines.map { $0.size().height }.max() ?? 0
-        let netGap: CGFloat = netLines.isEmpty ? 0 : 6
-        let netW: CGFloat = netLines.isEmpty ? 0 : netTextW
 
-        let width = padX * 2 + iconW + textSize.width + (netLines.isEmpty ? 0 : netGap + netW)
-        let height = max(iconSize, textSize.height, netLines.isEmpty ? 0 : netLineH * CGFloat(netLines.count))
+        let netUpW = (netUpTpl as NSString).size(withAttributes: [.font: netFont]).width
+        let netDownW = (netDownTpl as NSString).size(withAttributes: [.font: netFont]).width
+        let netW: CGFloat = dualNet ? max(netUpW, netDownW) : 0
+        let netGap: CGFloat = dualNet ? 6 : 0
+
+        let mainLineH = ("X" as NSString).size(withAttributes: [.font: mainFont]).height
+        let netLineH = ("X" as NSString).size(withAttributes: [.font: netFont]).height
+        // 高度固定：双行网速时常驻两行高度
+        let textAreaH: CGFloat = dualNet ? max(mainLineH, netLineH * 2) : mainLineH
+
+        let width = padX * 2 + iconW + textTotalW + (dualNet ? netGap + netW : 0)
+        let height = max(iconSize, textAreaH)
         guard width > 0, height > 0 else { return nil }
         let size = NSSize(width: ceil(width), height: ceil(height))
         let image = NSImage(size: size)
@@ -855,18 +868,28 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
                 icon.draw(in: NSRect(x: padX, y: (height - iconSize) / 2, width: iconSize, height: iconSize),
                           from: .zero, operation: .sourceOver, fraction: 1.0)
             }
-            // 常规项：垂直居中
-            text.draw(at: NSPoint(x: padX + iconW, y: (height - textSize.height) / 2))
-            // 网速两行块：右侧，第一行在上、第二行在下，各右对齐
-            if !netLines.isEmpty {
-                let blockX = padX + iconW + textSize.width + netGap
-                let blockH = netLineH * CGFloat(netLines.count)
-                let blockTop = (height - blockH) / 2
-                for (i, line) in netLines.enumerated() {
-                    let ls = line.size()
-                    let y = blockTop + blockH - CGFloat(i + 1) * netLineH + (netLineH - ls.height) / 2
-                    line.draw(at: NSPoint(x: blockX + netTextW - ls.width, y: y))
+            // 常规项：从左向右，每列左对齐、垂直居中（列宽锁定，位置不随内容变化）
+            var x = padX + iconW
+            let textY = (height - mainLineH) / 2
+            for (i, item) in ordered.enumerated() {
+                let a = NSAttributedString(string: item.act, attributes: [.font: mainFont, .foregroundColor: NSColor.black])
+                a.draw(at: NSPoint(x: x, y: textY))
+                x += colWidths[i]
+                if i < ordered.count - 1 {
+                    let sep = NSAttributedString(string: " · ", attributes: [.font: mainFont, .foregroundColor: NSColor.black])
+                    sep.draw(at: NSPoint(x: x, y: textY))
+                    x += sepW
                 }
+            }
+            // 双行网速块：右侧固定列，第一行 ↑ 上传、第二行 ↓ 下载，右对齐
+            if dualNet {
+                let blockX = padX + iconW + textTotalW + netGap
+                let up = NSAttributedString(string: netUp, attributes: [.font: netFont, .foregroundColor: NSColor.black])
+                let down = NSAttributedString(string: netDown, attributes: [.font: netFont, .foregroundColor: NSColor.black])
+                let upW = up.size().width, downW = down.size().width
+                let topY = (height - netLineH * 2) / 2
+                up.draw(at: NSPoint(x: blockX + netW - upW, y: topY + netLineH))
+                down.draw(at: NSPoint(x: blockX + netW - downW, y: topY))
             }
         }
         image.unlockFocus()
