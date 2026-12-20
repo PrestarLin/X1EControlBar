@@ -13,7 +13,7 @@ protocol DashboardActionDelegate: AnyObject {
     func handleToggleDdrFloorOff()
     func handleSelectCpuMode(tag: Int)
     func handleSelectThermalLimitC(_ tempC: Int)
-    func handleSelectDisplayStyle(_ style: StatusBarDisplayStyle)
+    func handleSetDisplayOptions(_ options: StatusBarDisplayOptions)
     func handleToggleAutoRestore()
     func handleToggleLaunchAtLogin()
     func handleToggleDetachedWindow()
@@ -62,7 +62,7 @@ final class TelemetryStore: ObservableObject {
     @Published var autoEcThermalAssistEnabled: Bool = true
 
     // 偏好与界面反馈
-    @Published var displayStyle: StatusBarDisplayStyle = .withCpuPower
+    @Published var displayOptions: StatusBarDisplayOptions = .default
     @Published var autoRestoreOnLaunch: Bool = true
     @Published var launchAtLoginEnabled: Bool = false
     @Published var isDetachedWindowOpen: Bool = false

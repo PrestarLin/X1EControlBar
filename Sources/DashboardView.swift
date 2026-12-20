@@ -684,23 +684,36 @@ struct DashboardView: View {
 
                 Divider().opacity(0.4)
 
-                // 菜单栏显示样式与系统偏好
-                HStack {
-                    Text("菜单栏显示样式")
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                    Picker("", selection: Binding(
-                        get: { store.displayStyle },
-                        set: { store.actionDelegate?.handleSelectDisplayStyle($0) }
-                    )) {
-                        ForEach(StatusBarDisplayStyle.allCases) { style in
-                            Text(style.shortTitle).tag(style)
-                        }
+                // 菜单栏显示项：逐项勾选
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("菜单栏显示项")
+                            .font(.system(size: 11, weight: .medium))
+                        Spacer()
+                        Text(store.displayOptions.summary)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .controlSize(.small)
-                    .frame(maxWidth: 150)
+                    displayToggleRow("电量（含限充标记）", isOn: store.displayOptions.showBattery) {
+                        var o = store.displayOptions; o.showBattery.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
+                    displayToggleRow("CPU 实时功率", isOn: store.displayOptions.showCpuPower) {
+                        var o = store.displayOptions; o.showCpuPower.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
+                    displayToggleRow("SoC 温度", isOn: store.displayOptions.showTemperature) {
+                        var o = store.displayOptions; o.showTemperature.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
+                    displayToggleRow("风扇转速", isOn: store.displayOptions.showFan) {
+                        var o = store.displayOptions; o.showFan.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
+                    displayToggleRow("电池电流", isOn: store.displayOptions.showCurrent) {
+                        var o = store.displayOptions; o.showCurrent.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
                 }
 
                 tuningToggleRow(
@@ -735,6 +748,20 @@ struct DashboardView: View {
                 .toggleStyle(.switch)
                 .controlSize(.mini)
         }
+    }
+
+    private func displayToggleRow(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 10.5, weight: .regular))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Toggle("", isOn: Binding(get: { isOn }, set: { _ in action() }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+        }
+        .padding(.leading, 2)
     }
 
     // MARK: - 错误横幅与底栏

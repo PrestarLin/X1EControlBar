@@ -7,6 +7,11 @@ import SwiftUI
 final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenuDelegate, DashboardActionDelegate {
     private enum PrefKeys {
         static let displayStyle = "displayStyle"
+        static let showBarBattery = "showBarBattery"
+        static let showBarCpuPower = "showBarCpuPower"
+        static let showBarTemperature = "showBarTemperature"
+        static let showBarFan = "showBarFan"
+        static let showBarCurrent = "showBarCurrent"
         static let autoRestoreOnLaunch = "autoRestoreOnLaunch"
         static let savedBatteryLimit = "savedBatteryLimit"
         static let savedThermalProfile = "savedThermalProfile"
@@ -57,12 +62,33 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         set { defaults.set(newValue, forKey: PrefKeys.autoEcThermalAssist) }
     }
 
-    private var currentDisplayStyle: StatusBarDisplayStyle {
+    private var currentDisplayOptions: StatusBarDisplayOptions {
         get {
-            let raw = defaults.string(forKey: PrefKeys.displayStyle) ?? ""
-            return StatusBarDisplayStyle(rawValue: raw) ?? .withCpuPower
+            // 迁移：旧版 displayStyle 预设若存在，转成逐项开关
+            if let legacy = defaults.string(forKey: PrefKeys.displayStyle) {
+                switch legacy {
+                case "compact": return StatusBarDisplayOptions(showBattery: true, showCpuPower: false, showTemperature: true, showFan: true, showCurrent: false)
+                case "withCurrent": return StatusBarDisplayOptions(showBattery: true, showCpuPower: false, showTemperature: true, showFan: true, showCurrent: true)
+                case "minimal": return StatusBarDisplayOptions(showBattery: true, showCpuPower: false, showTemperature: false, showFan: false, showCurrent: false)
+                default: break
+                }
+            }
+            return StatusBarDisplayOptions(
+                showBattery: defaults.object(forKey: PrefKeys.showBarBattery) as? Bool ?? true,
+                showCpuPower: defaults.object(forKey: PrefKeys.showBarCpuPower) as? Bool ?? true,
+                showTemperature: defaults.object(forKey: PrefKeys.showBarTemperature) as? Bool ?? true,
+                showFan: defaults.object(forKey: PrefKeys.showBarFan) as? Bool ?? true,
+                showCurrent: defaults.object(forKey: PrefKeys.showBarCurrent) as? Bool ?? false
+            )
         }
-        set { defaults.set(newValue.rawValue, forKey: PrefKeys.displayStyle) }
+        set {
+            defaults.set(newValue.showBattery, forKey: PrefKeys.showBarBattery)
+            defaults.set(newValue.showCpuPower, forKey: PrefKeys.showBarCpuPower)
+            defaults.set(newValue.showTemperature, forKey: PrefKeys.showBarTemperature)
+            defaults.set(newValue.showFan, forKey: PrefKeys.showBarFan)
+            defaults.set(newValue.showCurrent, forKey: PrefKeys.showBarCurrent)
+            defaults.removeObject(forKey: PrefKeys.displayStyle)
+        }
     }
 
     private var autoRestoreOnLaunch: Bool {
@@ -665,7 +691,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         store.ecBoostElapsedSec = ecBoostElapsedSec
         store.ecBoostMaxSec = manualQuickCoolMaxSec
         store.autoEcThermalAssistEnabled = autoEcThermalAssistEnabled
-        store.displayStyle = currentDisplayStyle
+        store.displayOptions = currentDisplayOptions
         store.autoRestoreOnLaunch = autoRestoreOnLaunch
         store.launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
         store.lastErrorMessage = lastErrorMessage
@@ -703,16 +729,17 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         let ecBoardTip = thermal.ecTempC >= 0 ? " | 板温 \(thermal.ecTempC)°C" : ""
 
         let titleText: String
-        switch currentDisplayStyle {
-        case .compact:
-            titleText = " \(battery.percent)%\(limitBadge) · \(tempText) · \(fanText)"
-        case .withCpuPower:
-            titleText = " \(battery.percent)%\(limitBadge) · \(cpuPowerText) · \(tempText) · \(fanText)"
-        case .withCurrent:
-            titleText = " \(battery.percent)%\(limitBadge) \(currentSigned) · \(tempText) · \(fanText)"
-        case .minimal:
-            let overlaySuffix = fanPrefix.isEmpty ? "" : " \(fanPrefix)"
-            titleText = " \(battery.percent)%\(limitBadge)\(overlaySuffix)"
+        let opts = currentDisplayOptions
+        if opts.isEmpty {
+            titleText = ""
+        } else {
+            var parts: [String] = []
+            if opts.showBattery { parts.append("\(battery.percent)%\(limitBadge)") }
+            if opts.showCpuPower { parts.append(cpuPowerText) }
+            if opts.showTemperature { parts.append(tempText) }
+            if opts.showFan { parts.append(fanText) }
+            if opts.showCurrent { parts.append(currentSigned) }
+            titleText = " " + parts.joined(separator: " · ")
         }
 
         let attrs: [NSAttributedString.Key: Any] = [
@@ -853,8 +880,8 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         applySingleSysctl("debug.x1e_thermal_limit_c", value: Int32(tempC))
     }
 
-    func handleSelectDisplayStyle(_ style: StatusBarDisplayStyle) {
-        currentDisplayStyle = style
+    func handleSetDisplayOptions(_ options: StatusBarDisplayOptions) {
+        currentDisplayOptions = options
         refreshAllTelemetry(recordPowerPoint: false)
     }
 
