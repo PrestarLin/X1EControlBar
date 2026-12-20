@@ -14,6 +14,10 @@ rm -rf "${APP_BUNDLE}"
 mkdir -p "${MACOS_DIR}" "${RES_DIR}"
 
 cp "${SCRIPT_DIR}/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+# App 图标（沿用原 X1EStatus 的仪表盘图标，BSD-2-Clause-Patent, yzddmr6）
+if [ -f "${SCRIPT_DIR}/Resources/AppIcon.icns" ]; then
+    cp "${SCRIPT_DIR}/Resources/AppIcon.icns" "${RES_DIR}/AppIcon.icns"
+fi
 
 ARCH="${TARGET_ARCH:-$(uname -m)}"
 # 默认使用 macosx15.0 作为最低部署目标，编译产物可同时原生兼容 macOS 15 / 26 / 27
