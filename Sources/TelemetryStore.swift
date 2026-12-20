@@ -14,6 +14,8 @@ protocol DashboardActionDelegate: AnyObject {
     func handleSelectCpuMode(tag: Int)
     func handleSelectThermalLimitC(_ tempC: Int)
     func handleSetDisplayOptions(_ options: StatusBarDisplayOptions)
+    func handleToggleExpanded()
+    func handleMoveDisplayItem(_ token: String, direction: Int)
     func handleToggleAutoRestore()
     func handleToggleLaunchAtLogin()
     func handleToggleDetachedWindow()
@@ -63,9 +65,13 @@ final class TelemetryStore: ObservableObject {
 
     // 偏好与界面反馈
     @Published var displayOptions: StatusBarDisplayOptions = .default
+    @Published var displayOrder: [String] = ["battery", "cpupower", "cpuusage", "memory", "gpu", "temp", "fan", "current", "net"]
     @Published var autoRestoreOnLaunch: Bool = true
     @Published var launchAtLoginEnabled: Bool = false
     @Published var isDetachedWindowOpen: Bool = false
+    @Published var isExpanded: Bool = false
+    /// GPU 频率历史（MHz），用于收起态迷你曲线；由 AppController 每秒推入
+    @Published var gpuHistoryMhz: [UInt32] = []
     @Published var isApplyingBatteryLimit: Bool = false
     @Published var lastErrorMessage: String? = nil
     @Published var copiedToastVisible: Bool = false

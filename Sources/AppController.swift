@@ -17,6 +17,8 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         static let showBarCpuUsage = "showBarCpuUsage"
         static let showBarMemory = "showBarMemory"
         static let showBarGpu = "showBarGpu"
+        static let barItemOrder = "barItemOrder"
+        static let barNetShowBoth = "barNetShowBoth"
         static let autoRestoreOnLaunch = "autoRestoreOnLaunch"
         static let savedBatteryLimit = "savedBatteryLimit"
         static let savedThermalProfile = "savedThermalProfile"
@@ -90,6 +92,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             o.showCpuUsage = defaults.object(forKey: PrefKeys.showBarCpuUsage) as? Bool ?? false
             o.showMemory = defaults.object(forKey: PrefKeys.showBarMemory) as? Bool ?? false
             o.showGpu = defaults.object(forKey: PrefKeys.showBarGpu) as? Bool ?? false
+            o.netShowBoth = defaults.object(forKey: PrefKeys.barNetShowBoth) as? Bool ?? false
             o.showPlugIcon = defaults.object(forKey: PrefKeys.showBarPlugIcon) as? Bool ?? true
             return o
         }
@@ -104,8 +107,29 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             defaults.set(newValue.showCpuUsage, forKey: PrefKeys.showBarCpuUsage)
             defaults.set(newValue.showMemory, forKey: PrefKeys.showBarMemory)
             defaults.set(newValue.showGpu, forKey: PrefKeys.showBarGpu)
+            defaults.set(newValue.netShowBoth, forKey: PrefKeys.barNetShowBoth)
             defaults.removeObject(forKey: PrefKeys.displayStyle)
         }
+    }
+
+    static let defaultDisplayOrder = ["battery", "cpupower", "cpuusage", "memory", "gpu", "temp", "fan", "current", "net"]
+
+    /// 菜单栏文字项的显示顺序（token 列表；可拖动调整）
+    private var currentDisplayOrder: [String] {
+        get {
+            if let arr = defaults.array(forKey: PrefKeys.barItemOrder) as? [String], !arr.isEmpty {
+                // 清理旧版遗留的未知 token，并补齐缺失项
+                var seen = Set<String>()
+                var result: [String] = []
+                for t in arr where Self.defaultDisplayOrder.contains(t) && !seen.contains(t) {
+                    seen.insert(t); result.append(t)
+                }
+                for t in Self.defaultDisplayOrder where !seen.contains(t) { result.append(t) }
+                return result
+            }
+            return Self.defaultDisplayOrder
+        }
+        set { defaults.set(newValue, forKey: PrefKeys.barItemOrder) }
     }
 
     private var autoRestoreOnLaunch: Bool {
@@ -368,6 +392,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         } else {
             store.isUIVisible = true
             pushStateToStore()
+            applyPopoverSize()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -716,6 +741,11 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         store.ecBoostMaxSec = manualQuickCoolMaxSec
         store.autoEcThermalAssistEnabled = autoEcThermalAssistEnabled
         store.displayOptions = currentDisplayOptions
+        store.displayOrder = currentDisplayOrder
+        var gh = store.gpuHistoryMhz
+        gh.append(barSystem.gpuFreqMhz)
+        if gh.count > 60 { gh.removeFirst(gh.count - 60) }
+        store.gpuHistoryMhz = gh
         store.autoRestoreOnLaunch = autoRestoreOnLaunch
         store.launchAtLoginEnabled = (SMAppService.mainApp.status == .enabled)
         store.lastErrorMessage = lastErrorMessage
@@ -764,17 +794,28 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         if opts.isTextEmpty {
             titleText = ""
         } else {
+            // 按用户自定义顺序（store/currentDisplayOrder）拼装各文字项；网速用定宽避免抖动
+            var byToken: [String: String] = [:]
+            if opts.showBattery { byToken["battery"] = "\(battery.percent)%\(limitBadge)" }
+            if opts.showCpuPower { byToken["cpupower"] = cpuPowerText }
+            if opts.showCpuUsage, barSystem.cpuValid { byToken["cpuusage"] = String(format: "CPU %.0f%%", barSystem.cpuTotalPct) }
+            if opts.showMemory, barSystem.memValid { byToken["memory"] = "内存 \(Int(barSystem.memUsedPct.rounded()))%" }
+            if opts.showGpu, barSystem.gpuValid { byToken["gpu"] = "GPU \(barSystem.gpuFreqMhz)M" }
+            if opts.showTemperature { byToken["temp"] = tempText }
+            if opts.showFan { byToken["fan"] = fanText }
+            if opts.showCurrent { byToken["current"] = currentSigned }
+            if opts.showNet, barSystem.netValid {
+                if opts.netShowBoth {
+                    byToken["net"] = "↓\(X1EFormat.rate(barSystem.rxBps)) ↑\(X1EFormat.rate(barSystem.txBps))"
+                } else {
+                    byToken["net"] = "↓\(fixedRate(barSystem.rxBps))"
+                }
+            }
             var parts: [String] = []
-            if opts.showBattery { parts.append("\(battery.percent)%\(limitBadge)") }
-            if opts.showCpuPower { parts.append(cpuPowerText) }
-            if opts.showCpuUsage, barSystem.cpuValid { parts.append(String(format: "CPU %.0f%%", barSystem.cpuTotalPct)) }
-            if opts.showMemory, barSystem.memValid { parts.append("内存 \(Int(barSystem.memUsedPct.rounded()))%") }
-            if opts.showGpu, barSystem.gpuValid { parts.append("GPU \(barSystem.gpuFreqMhz)M") }
-            if opts.showTemperature { parts.append(tempText) }
-            if opts.showFan { parts.append(fanText) }
-            if opts.showCurrent { parts.append(currentSigned) }
-            if opts.showNet, barSystem.netValid { parts.append("↓\(X1EFormat.rate(barSystem.rxBps)) ↑\(X1EFormat.rate(barSystem.txBps))") }
-            titleText = " " + parts.joined(separator: " · ")
+            for token in currentDisplayOrder {
+                if let v = byToken[token], !v.isEmpty { parts.append(v) }
+            }
+            titleText = parts.isEmpty ? "" : " " + parts.joined(separator: " · ")
         }
 
         let attrs: [NSAttributedString.Key: Any] = [
@@ -920,6 +961,30 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         refreshAllTelemetry(recordPowerPoint: false)
     }
 
+    func handleToggleExpanded() {
+        store.isExpanded.toggle()
+        applyPopoverSize()
+    }
+
+    func handleMoveDisplayItem(_ token: String, direction: Int) {
+        var order = currentDisplayOrder
+        guard let idx = order.firstIndex(of: token) else { return }
+        let target = idx + direction
+        guard target >= 0 && target < order.count else { return }
+        order.swapAt(idx, target)
+        currentDisplayOrder = order
+        refreshAllTelemetry(recordPowerPoint: false)
+    }
+
+    /// 收起态 / 展开态切换 popover 尺寸（收起约两行图表高度，展开为完整面板）
+    private func applyPopoverSize() {
+        let size = store.isExpanded ? NSSize(width: 420, height: 760) : NSSize(width: 420, height: 330)
+        popover.contentSize = size
+        if let panel = detachedPanel, panel.isVisible {
+            panel.setContentSize(size)
+        }
+    }
+
     func handleToggleAutoRestore() {
         autoRestoreOnLaunch.toggle()
         refreshAllTelemetry(recordPowerPoint: false)
@@ -1008,6 +1073,14 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         if ma > 0 { return "+\(ma) mA" }
         if ma < 0 { return "\(ma) mA" }
         return "0 mA"
+    }
+
+    /// 定宽网速文本：固定占位宽度（右对齐填充），避免速率变化导致菜单栏宽度抖动。
+    private func fixedRate(_ bps: UInt64) -> String {
+        let s = X1EFormat.rate(bps)          // 例如 "1.2 MB/s"
+        let target = 9                        // 预留固定宽度（等宽数字字体对齐）
+        if s.count >= target { return s }
+        return s + String(repeating: " ", count: target - s.count)
     }
 
     private func showAlert(title: String, message: String) {

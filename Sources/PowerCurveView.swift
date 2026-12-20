@@ -530,3 +530,45 @@ struct PowerCurveView: View {
         }
     }
 }
+
+/// 收起态迷你折线：把一串数值画成无坐标轴的平滑面积曲线（用于 CPU 功率 / GPU 频率两行图表）。
+struct MiniSparkline: View {
+    var values: [Double]
+    var tint: Color
+    var unitCap: Double
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard size.width > 1, size.height > 1 else { return }
+            let cap = max(1.0, unitCap)
+            let pts: [CGPoint] = {
+                if values.isEmpty {
+                    return [CGPoint(x: 0, y: size.height),
+                            CGPoint(x: size.width, y: size.height)]
+                }
+                let n = values.count
+                let stepX = n > 1 ? size.width / CGFloat(n - 1) : size.width
+                return values.enumerated().map { i, v in
+                    let norm = max(0, min(1, v / cap))
+                    return CGPoint(x: CGFloat(i) * stepX,
+                                   y: size.height - CGFloat(norm) * (size.height - 3) - 1)
+                }
+            }()
+            var line = Path()
+            line.addLines(pts)
+            var area = line
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.addLine(to: CGPoint(x: 0, y: size.height))
+            area.closeSubpath()
+            ctx.fill(area, with: .linearGradient(
+                Gradient(colors: [tint.opacity(0.35), tint.opacity(0.02)]),
+                startPoint: .zero,
+                endPoint: CGPoint(x: 0, y: size.height)))
+            ctx.stroke(line, with: .color(tint), lineWidth: 1.4)
+            if let last = pts.last {
+                let dot = CGRect(x: last.x - 1.8, y: last.y - 1.8, width: 3.6, height: 3.6)
+                ctx.fill(Path(ellipseIn: dot), with: .color(tint))
+            }
+        }
+    }
+}

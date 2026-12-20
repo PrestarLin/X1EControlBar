@@ -24,19 +24,26 @@ struct DashboardView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 6)
 
-            tabSwitcher
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+            if !store.isExpanded {
+                Divider().opacity(0.5)
+                compactContent
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+            } else {
+                tabSwitcher
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
 
-            Divider().opacity(0.5)
+                Divider().opacity(0.5)
 
-            if useScrollView {
-                ScrollView(.vertical, showsIndicators: false) {
+                if useScrollView {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        cardsStack
+                    }
+                    .frame(maxHeight: 720)
+                } else {
                     cardsStack
                 }
-                .frame(maxHeight: 720)
-            } else {
-                cardsStack
             }
 
             Divider().opacity(0.5)
@@ -57,6 +64,75 @@ struct DashboardView: View {
                 )
             }
         }
+    }
+
+    /// 收起态：只有两行迷你图表（CPU 功率曲线 + GPU 频率曲线）+ 一行关键读数
+    private var compactContent: some View {
+        VStack(spacing: 10) {
+            miniChart(title: "CPU 功率",
+                      value: String(format: "%.1f W", store.cpuPower.totalWatts),
+                      tint: .cyan,
+                      series: store.powerHistory.map { $0.cpuWatts },
+                      unitCap: max(8.0, (store.powerHistory.map { $0.cpuWatts }.max() ?? 8.0) * 1.15))
+            miniChart(title: "GPU 频率",
+                      value: store.thermal.gpuCurMhz > 0 ? "\(store.thermal.gpuCurMhz) MHz" : "-- MHz",
+                      tint: .purple,
+                      series: store.gpuHistoryMhz.map { Double($0) },
+                      unitCap: 1400)
+
+            HStack(spacing: 8) {
+                compactStat("SoC", store.thermal.tsensValid ? String(format: "%.0f°C", store.thermal.maxTempC) : "--", .orange)
+                compactStat("风扇", store.thermal.ecFanRpm >= 0 ? "\(store.thermal.ecFanRpm)" : "--", .blue)
+                compactStat("内存", store.system.memValid ? "\(Int(store.system.memUsedPct.rounded()))%" : "--", .indigo)
+                compactStat("网速", store.system.netValid ? X1EFormat.rate(store.system.rxBps) : "--", .cyan)
+            }
+        }
+    }
+
+    private func compactStat(_ label: String, _ value: String, _ tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+                .lineLimit(1)
+            Text(label)
+                .font(.system(size: 8.5, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+
+    private func miniChart(title: String, value: String, tint: Color, series: [Double],
+                           unitCap: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(value)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(tint)
+            }
+            MiniSparkline(values: series, tint: tint, unitCap: unitCap)
+                .frame(height: 34)
+        }
+        .padding(9)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.primary.opacity(0.045))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+        )
     }
 
     /// 自绘分段控件（比系统 NSSegmentedControl 更贴合磨砂卡片风格，且可离屏渲染）
@@ -202,6 +278,22 @@ struct DashboardView: View {
             }
 
             Spacer()
+
+            // 展开 / 收起完整面板（小窗 ↔ 全尺寸）
+            Button {
+                store.actionDelegate?.handleToggleExpanded()
+            } label: {
+                Image(systemName: store.isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(store.isExpanded ? Color.accentColor : Color.secondary)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(store.isExpanded ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06))
+                    )
+            }
+            .buttonStyle(.plain)
+            .help(store.isExpanded ? "收起为迷你图表" : "展开完整仪表盘")
 
             // 一键弹出 / 收回独立置顶悬浮窗
             Button {
@@ -747,6 +839,50 @@ struct DashboardView: View {
                         var o = store.displayOptions; o.showNet.toggle()
                         store.actionDelegate?.handleSetDisplayOptions(o)
                     }
+                    if store.displayOptions.showNet {
+                        displayToggleRow("网速并排显示上传 + 下载", isOn: store.displayOptions.netShowBoth) {
+                            var o = store.displayOptions; o.netShowBoth.toggle()
+                            store.actionDelegate?.handleSetDisplayOptions(o)
+                        }
+                    }
+                    if !store.displayOrder.isEmpty {
+                        Divider().opacity(0.3).padding(.vertical, 2)
+                        HStack {
+                            Text("状态栏顺序")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Spacer()
+                            Text("调整各显示项先后")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(displayOrderTokens(), id: \.token) { entry in
+                            HStack(spacing: 6) {
+                                Text(entry.label)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button { store.actionDelegate?.handleMoveDisplayItem(entry.token, direction: -1) } label: {
+                                    Image(systemName: "chevron.up")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .frame(width: 22, height: 20)
+                                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06)))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(entry.isFirst)
+                                .opacity(entry.isFirst ? 0.35 : 1)
+                                Button { store.actionDelegate?.handleMoveDisplayItem(entry.token, direction: 1) } label: {
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .frame(width: 22, height: 20)
+                                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06)))
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(entry.isLast)
+                                .opacity(entry.isLast ? 0.35 : 1)
+                            }
+                            .padding(.leading, 2)
+                        }
+                    }
                 }
 
                 tuningToggleRow(
@@ -795,6 +931,23 @@ struct DashboardView: View {
                 .controlSize(.mini)
         }
         .padding(.leading, 2)
+    }
+
+    private func displayOrderTokens() -> [(token: String, label: String, isFirst: Bool, isLast: Bool)] {
+        let o = store.displayOptions
+        let enabled: [String: Bool] = [
+            "battery": o.showBattery, "cpupower": o.showCpuPower, "cpuusage": o.showCpuUsage,
+            "memory": o.showMemory, "gpu": o.showGpu, "temp": o.showTemperature,
+            "fan": o.showFan, "current": o.showCurrent, "net": o.showNet
+        ]
+        let labels: [String: String] = [
+            "battery": "电量", "cpupower": "CPU 功率", "cpuusage": "CPU 占用", "memory": "内存",
+            "gpu": "GPU", "temp": "温度", "fan": "风扇", "current": "电流", "net": "网速"
+        ]
+        let order = store.displayOrder.filter { enabled[$0] == true }
+        return order.enumerated().map { idx, token in
+            (token: token, label: labels[token] ?? token, isFirst: idx == 0, isLast: idx == order.count - 1)
+        }
     }
 
     // MARK: - 错误横幅与底栏

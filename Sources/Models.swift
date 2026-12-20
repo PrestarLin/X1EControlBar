@@ -421,6 +421,8 @@ struct StatusBarDisplayOptions: Equatable {
     var showFan: Bool = true
     var showCurrent: Bool = false
     var showNet: Bool = false
+    /// 网速是否并排显示下载+上传（否则只显示下载）
+    var netShowBoth: Bool = false
     var showPlugIcon: Bool = true
 
     static let `default` = StatusBarDisplayOptions()
