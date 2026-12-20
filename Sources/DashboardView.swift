@@ -34,7 +34,7 @@ struct DashboardView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     cardsStack
                 }
-                .frame(maxHeight: 590)
+                .frame(maxHeight: 720)
             } else {
                 cardsStack
             }
@@ -115,11 +115,24 @@ struct DashboardView: View {
         let socText = store.thermal.tsensValid ? String(format: "%.0f", store.thermal.maxTempC) : "--"
         let powerText = String(format: "%.1f", store.cpuPower.totalWatts)
         let batteryText = "\(store.battery.percent)"
-        return HStack(spacing: 8) {
-            summaryPill(icon: "bolt.fill", value: "\(powerText)", unit: "W CPU", tint: .cyan)
-            summaryPill(icon: "fanblades.fill", value: fanText, unit: "RPM", tint: .blue)
-            summaryPill(icon: "thermometer.medium", value: socText, unit: "°C", tint: .orange)
-            summaryPill(icon: "battery.75percent", value: batteryText, unit: "%", tint: .green)
+        let sys = store.system
+        let cpuText = sys.cpuValid ? String(format: "%.0f", sys.cpuTotalPct) : "--"
+        let memText = sys.memValid ? "\(Int(sys.memUsedPct.rounded()))" : "--"
+        let gpuText = sys.gpuValid ? "\(sys.gpuFreqMhz)" : "--"
+        let netText = sys.netValid ? X1EFormat.rate(sys.rxBps) : "--"
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                summaryPill(icon: "bolt.fill", value: "\(powerText)", unit: "W CPU", tint: .cyan)
+                summaryPill(icon: "fanblades.fill", value: fanText, unit: "RPM", tint: .blue)
+                summaryPill(icon: "thermometer.medium", value: socText, unit: "°C", tint: .orange)
+                summaryPill(icon: "battery.75percent", value: batteryText, unit: "%", tint: .green)
+            }
+            HStack(spacing: 8) {
+                summaryPill(icon: "cpu", value: cpuText, unit: "% CPU", tint: .teal)
+                summaryPill(icon: "memorychip", value: memText, unit: "% 内存", tint: .indigo)
+                summaryPill(icon: "cube.transparent", value: gpuText, unit: "MHz GPU", tint: .purple)
+                summaryPill(icon: "arrow.down.circle", value: netText.replacingOccurrences(of: " B/s", with: "").replacingOccurrences(of: "/s", with: ""), unit: "网速", tint: .cyan)
+            }
         }
     }
 
@@ -706,6 +719,18 @@ struct DashboardView: View {
                         var o = store.displayOptions; o.showCpuPower.toggle()
                         store.actionDelegate?.handleSetDisplayOptions(o)
                     }
+                    displayToggleRow("CPU 占用率", isOn: store.displayOptions.showCpuUsage) {
+                        var o = store.displayOptions; o.showCpuUsage.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
+                    displayToggleRow("内存占用", isOn: store.displayOptions.showMemory) {
+                        var o = store.displayOptions; o.showMemory.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
+                    displayToggleRow("GPU 频率", isOn: store.displayOptions.showGpu) {
+                        var o = store.displayOptions; o.showGpu.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
                     displayToggleRow("SoC 温度", isOn: store.displayOptions.showTemperature) {
                         var o = store.displayOptions; o.showTemperature.toggle()
                         store.actionDelegate?.handleSetDisplayOptions(o)
@@ -716,6 +741,10 @@ struct DashboardView: View {
                     }
                     displayToggleRow("电池电流", isOn: store.displayOptions.showCurrent) {
                         var o = store.displayOptions; o.showCurrent.toggle()
+                        store.actionDelegate?.handleSetDisplayOptions(o)
+                    }
+                    displayToggleRow("实时网速", isOn: store.displayOptions.showNet) {
+                        var o = store.displayOptions; o.showNet.toggle()
                         store.actionDelegate?.handleSetDisplayOptions(o)
                     }
                 }

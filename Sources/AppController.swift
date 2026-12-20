@@ -13,6 +13,10 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         static let showBarFan = "showBarFan"
         static let showBarCurrent = "showBarCurrent"
         static let showBarPlugIcon = "showBarPlugIcon"
+        static let showBarNet = "showBarNet"
+        static let showBarCpuUsage = "showBarCpuUsage"
+        static let showBarMemory = "showBarMemory"
+        static let showBarGpu = "showBarGpu"
         static let autoRestoreOnLaunch = "autoRestoreOnLaunch"
         static let savedBatteryLimit = "savedBatteryLimit"
         static let savedThermalProfile = "savedThermalProfile"
@@ -52,6 +56,8 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
     private var thermal = ThermalTelemetry()
     private var cpuSnapshot = CpuLoadSnapshot()
     private var cpuPower = CpuPowerSnapshot()
+    /// 菜单栏最近一次系统采样（用于网速等状态栏直显项）
+    private var barSystem = SystemTelemetry()
     private var isAutoQuietActive: Bool = true
     private var lastErrorMessage: String?
 
@@ -74,14 +80,18 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
                 default: break
                 }
             }
-            return StatusBarDisplayOptions(
-                showBattery: defaults.object(forKey: PrefKeys.showBarBattery) as? Bool ?? true,
-                showCpuPower: defaults.object(forKey: PrefKeys.showBarCpuPower) as? Bool ?? true,
-                showTemperature: defaults.object(forKey: PrefKeys.showBarTemperature) as? Bool ?? true,
-                showFan: defaults.object(forKey: PrefKeys.showBarFan) as? Bool ?? true,
-                showCurrent: defaults.object(forKey: PrefKeys.showBarCurrent) as? Bool ?? false,
-                showPlugIcon: defaults.object(forKey: PrefKeys.showBarPlugIcon) as? Bool ?? true
-            )
+            var o = StatusBarDisplayOptions()
+            o.showBattery = defaults.object(forKey: PrefKeys.showBarBattery) as? Bool ?? true
+            o.showCpuPower = defaults.object(forKey: PrefKeys.showBarCpuPower) as? Bool ?? true
+            o.showTemperature = defaults.object(forKey: PrefKeys.showBarTemperature) as? Bool ?? true
+            o.showFan = defaults.object(forKey: PrefKeys.showBarFan) as? Bool ?? true
+            o.showCurrent = defaults.object(forKey: PrefKeys.showBarCurrent) as? Bool ?? false
+            o.showNet = defaults.object(forKey: PrefKeys.showBarNet) as? Bool ?? false
+            o.showCpuUsage = defaults.object(forKey: PrefKeys.showBarCpuUsage) as? Bool ?? false
+            o.showMemory = defaults.object(forKey: PrefKeys.showBarMemory) as? Bool ?? false
+            o.showGpu = defaults.object(forKey: PrefKeys.showBarGpu) as? Bool ?? false
+            o.showPlugIcon = defaults.object(forKey: PrefKeys.showBarPlugIcon) as? Bool ?? true
+            return o
         }
         set {
             defaults.set(newValue.showBattery, forKey: PrefKeys.showBarBattery)
@@ -90,6 +100,10 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             defaults.set(newValue.showFan, forKey: PrefKeys.showBarFan)
             defaults.set(newValue.showCurrent, forKey: PrefKeys.showBarCurrent)
             defaults.set(newValue.showPlugIcon, forKey: PrefKeys.showBarPlugIcon)
+            defaults.set(newValue.showNet, forKey: PrefKeys.showBarNet)
+            defaults.set(newValue.showCpuUsage, forKey: PrefKeys.showBarCpuUsage)
+            defaults.set(newValue.showMemory, forKey: PrefKeys.showBarMemory)
+            defaults.set(newValue.showGpu, forKey: PrefKeys.showBarGpu)
             defaults.removeObject(forKey: PrefKeys.displayStyle)
         }
     }
@@ -537,11 +551,18 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             isDemoMode: bridge.isDemoMode
         )
 
+        // 菜单栏直显项（CPU 占用/内存/GPU/网速）需要的系统采样：即使面板收起也要持续更新
+        let opts = currentDisplayOptions
+        if opts.needsSystemSample && !store.isUIVisible {
+            barSystem = systemSampler.sample(full: opts.showGpu)
+        }
+
         updateStatusBarAppearance()
         if store.isUIVisible {
-            // 仅在可见时采集；总览页只需轻量数据，系统页才做 GPU/显示/存储/运行时长等 IOKit 读取
+            // 面板可见：总览页只需轻量数据，系统页才做 GPU/显示/存储/运行时长等 IOKit 读取
             let needFull = (store.activeTab == .system)
-            store.system = systemSampler.sample(full: needFull)
+            barSystem = systemSampler.sample(full: needFull)
+            store.system = barSystem
             pushStateToStore()
         }
     }
@@ -746,9 +767,13 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             var parts: [String] = []
             if opts.showBattery { parts.append("\(battery.percent)%\(limitBadge)") }
             if opts.showCpuPower { parts.append(cpuPowerText) }
+            if opts.showCpuUsage, barSystem.cpuValid { parts.append(String(format: "CPU %.0f%%", barSystem.cpuTotalPct)) }
+            if opts.showMemory, barSystem.memValid { parts.append("内存 \(Int(barSystem.memUsedPct.rounded()))%") }
+            if opts.showGpu, barSystem.gpuValid { parts.append("GPU \(barSystem.gpuFreqMhz)M") }
             if opts.showTemperature { parts.append(tempText) }
             if opts.showFan { parts.append(fanText) }
             if opts.showCurrent { parts.append(currentSigned) }
+            if opts.showNet, barSystem.netValid { parts.append("↓\(X1EFormat.rate(barSystem.rxBps)) ↑\(X1EFormat.rate(barSystem.txBps))") }
             titleText = " " + parts.joined(separator: " · ")
         }
 

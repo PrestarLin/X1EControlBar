@@ -328,7 +328,7 @@ struct PowerCurveView: View {
                     anchor: .center
                 )
             }
-            .frame(height: 116)
+            .frame(height: 96)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {

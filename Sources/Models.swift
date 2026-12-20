@@ -414,16 +414,26 @@ enum EcBoostOverlayKind: Equatable {
 struct StatusBarDisplayOptions: Equatable {
     var showBattery: Bool = true
     var showCpuPower: Bool = true
+    var showCpuUsage: Bool = false
+    var showMemory: Bool = false
+    var showGpu: Bool = false
     var showTemperature: Bool = true
     var showFan: Bool = true
     var showCurrent: Bool = false
+    var showNet: Bool = false
     var showPlugIcon: Bool = true
 
     static let `default` = StatusBarDisplayOptions()
 
     /// 是否全部关闭（此时菜单栏只剩文字/空白）
     var isTextEmpty: Bool {
-        !showBattery && !showCpuPower && !showTemperature && !showFan && !showCurrent
+        !showBattery && !showCpuPower && !showCpuUsage && !showMemory && !showGpu
+            && !showTemperature && !showFan && !showCurrent && !showNet
+    }
+
+    /// 任一需要系统采样（CPU 忙率/内存/GPU/网速）的项被勾选
+    var needsSystemSample: Bool {
+        showCpuUsage || showMemory || showGpu || showNet
     }
 
     var summary: String {
@@ -431,9 +441,13 @@ struct StatusBarDisplayOptions: Equatable {
         if showPlugIcon { parts.append("图标") }
         if showBattery { parts.append("电量") }
         if showCpuPower { parts.append("功率") }
+        if showCpuUsage { parts.append("CPU") }
+        if showMemory { parts.append("内存") }
+        if showGpu { parts.append("GPU") }
         if showTemperature { parts.append("温度") }
         if showFan { parts.append("风扇") }
         if showCurrent { parts.append("电流") }
+        if showNet { parts.append("网速") }
         return parts.isEmpty ? "仅图标" : parts.joined(separator: " · ")
     }
 }
