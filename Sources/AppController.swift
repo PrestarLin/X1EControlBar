@@ -510,11 +510,9 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
 
         updateStatusBarAppearance()
         if store.isUIVisible {
-            // 面板/悬浮窗可见时才采集系统遥测，避免空闲时额外开销
-            let sys = systemSampler.sample(full: true)
-            DispatchQueue.main.async { [weak self] in
-                self?.store.system = sys
-            }
+            // 仅在可见时采集；总览页只需轻量数据，系统页才做 GPU/显示/存储/运行时长等 IOKit 读取
+            let needFull = (store.activeTab == .system)
+            store.system = systemSampler.sample(full: needFull)
             pushStateToStore()
         }
     }
