@@ -28,13 +28,23 @@ protocol DashboardActionDelegate: AnyObject {
 final class TelemetryStore: ObservableObject {
     weak var actionDelegate: DashboardActionDelegate?
 
+    /// 面板分页：总览 / 系统
+    enum DashboardTab: String, CaseIterable, Identifiable {
+        case overview = "总览"
+        case system = "系统"
+        var id: String { rawValue }
+    }
+
     /// 界面可见性标志（Popover 打开或悬浮窗可见时为 true）
     var isUIVisible: Bool = false
+
+    @Published var activeTab: DashboardTab = .overview
 
     @Published var battery = BatteryTelemetry()
     @Published var thermal = ThermalTelemetry()
     @Published var cpuSnapshot = CpuLoadSnapshot()
     @Published var cpuPower = CpuPowerSnapshot()
+    @Published var system = SystemTelemetry()
     @Published var powerHistory: [PowerHistorySample] = []
     @Published var powerStats = PowerWindowStats()
 

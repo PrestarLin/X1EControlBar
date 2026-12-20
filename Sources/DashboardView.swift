@@ -22,7 +22,17 @@ struct DashboardView: View {
             headerBar
                 .padding(.horizontal, 14)
                 .padding(.top, 12)
-                .padding(.bottom, 8)
+                .padding(.bottom, 6)
+
+            Picker("", selection: $store.activeTab) {
+                ForEach(TelemetryStore.DashboardTab.allCases) { tab in
+                    Text(tab.rawValue).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
 
             Divider().opacity(0.5)
 
@@ -41,7 +51,7 @@ struct DashboardView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
         }
-        .frame(width: 400)
+        .frame(width: 420)
         .background {
             if useScrollView {
                 Rectangle().fill(.ultraThinMaterial)
@@ -61,13 +71,57 @@ struct DashboardView: View {
                 errorBanner(message: errorMsg)
             }
 
-            PowerCurveView(store: store)
-            thermalControlCard
-            batteryControlCard
-            advancedDrawerCard
+            switch store.activeTab {
+            case .overview:
+                summaryStrip
+                PowerCurveView(store: store)
+                thermalControlCard
+                batteryControlCard
+                advancedDrawerCard
+            case .system:
+                SystemPanelsView(system: store.system)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    /// 总览顶部“一眼看全”摘要：CPU 功率 · 风扇 · SoC 温度 · 电量
+    private var summaryStrip: some View {
+        let fanText = store.thermal.ecFanRpm >= 0 ? "\(store.thermal.ecFanRpm)" : "--"
+        let socText = store.thermal.tsensValid ? String(format: "%.0f", store.thermal.maxTempC) : "--"
+        let powerText = String(format: "%.1f", store.cpuPower.totalWatts)
+        let batteryText = "\(store.battery.percent)"
+        return HStack(spacing: 8) {
+            summaryPill(icon: "bolt.fill", value: "\(powerText)", unit: "W CPU", tint: .cyan)
+            summaryPill(icon: "fanblades.fill", value: fanText, unit: "RPM", tint: .blue)
+            summaryPill(icon: "thermometer.medium", value: socText, unit: "°C", tint: .orange)
+            summaryPill(icon: "battery.75percent", value: batteryText, unit: "%", tint: .green)
+        }
+    }
+
+    private func summaryPill(icon: String, value: String, unit: String, tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                Text(unit)
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
     }
 
     // MARK: - 顶栏

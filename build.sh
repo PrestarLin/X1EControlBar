@@ -46,13 +46,13 @@ EOF
     EXTRA_SWIFTC_ARGS+=(-vfsoverlay "${VFS_TMP_DIR}/clt_fix.yaml")
 fi
 
-echo "== 编译 ${APP_NAME} v1.4.0 (${TARGET_TRIPLE}) =="
+echo "== 编译 ${APP_NAME} v1.5.0 (${TARGET_TRIPLE}) =="
 swiftc \
     -O \
     -swift-version 5 \
     -target "${TARGET_TRIPLE}" \
     -module-cache-path "/tmp/x1e_swift_modcache_${ARCH}" \
-    "${EXTRA_SWIFTC_ARGS[@]}" \
+    ${EXTRA_SWIFTC_ARGS[@]+"${EXTRA_SWIFTC_ARGS[@]}"} \
     -framework AppKit \
     -framework SwiftUI \
     -framework Combine \
@@ -62,7 +62,10 @@ swiftc \
     "${SCRIPT_DIR}/Sources/AutoGovernor.swift" \
     "${SCRIPT_DIR}/Sources/CpuPowerEstimator.swift" \
     "${SCRIPT_DIR}/Sources/SystemBridge.swift" \
+    "${SCRIPT_DIR}/Sources/SystemTelemetry.swift" \
+    "${SCRIPT_DIR}/Sources/SystemSampler.swift" \
     "${SCRIPT_DIR}/Sources/TelemetryStore.swift" \
+    "${SCRIPT_DIR}/Sources/SystemPanelsView.swift" \
     "${SCRIPT_DIR}/Sources/PowerCurveView.swift" \
     "${SCRIPT_DIR}/Sources/DashboardView.swift" \
     "${SCRIPT_DIR}/Sources/AppController.swift" \

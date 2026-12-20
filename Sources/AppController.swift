@@ -19,6 +19,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
     private let cpuSampler = CpuLoadSampler()
     private let autoGovernor = AutoGovernor()
     private let powerEstimator = CpuPowerEstimator()
+    private let systemSampler = SystemSampler()
     private let store = TelemetryStore()
 
     private var statusItem: NSStatusItem!
@@ -348,7 +349,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
 
         let hosting = NSHostingController(rootView: DashboardView(store: store))
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 660),
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 660),
             styleMask: [.titled, .closable, .miniaturizable, .utilityWindow],
             backing: .buffered,
             defer: false
@@ -363,7 +364,7 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
         panel.isReleasedWhenClosed = false
         panel.delegate = self
         panel.contentViewController = hosting
-        panel.setContentSize(NSSize(width: 400, height: 660))
+        panel.setContentSize(NSSize(width: 420, height: 660))
         panel.center()
         panel.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
@@ -509,6 +510,11 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
 
         updateStatusBarAppearance()
         if store.isUIVisible {
+            // 面板/悬浮窗可见时才采集系统遥测，避免空闲时额外开销
+            let sys = systemSampler.sample(full: true)
+            DispatchQueue.main.async { [weak self] in
+                self?.store.system = sys
+            }
             pushStateToStore()
         }
     }
