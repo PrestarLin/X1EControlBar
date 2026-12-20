@@ -804,9 +804,12 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             if opts.showTemperature { byToken["temp"] = tempText }
             if opts.showFan { byToken["fan"] = fanText }
             if opts.showCurrent { byToken["current"] = currentSigned }
+            var netSecondLine: String? = nil
             if opts.showNet, barSystem.netValid {
                 if opts.netShowBoth {
-                    byToken["net"] = "↓\(X1EFormat.rate(barSystem.rxBps)) ↑\(X1EFormat.rate(barSystem.txBps))"
+                    // 上下两行：第一行末尾放下载，第二行放上传
+                    byToken["net"] = "↓\(X1EFormat.rate(barSystem.rxBps))"
+                    netSecondLine = "↑\(X1EFormat.rate(barSystem.txBps))"
                 } else {
                     byToken["net"] = "↓\(fixedRate(barSystem.rxBps))"
                 }
@@ -815,12 +818,25 @@ final class AppController: NSObject, NSPopoverDelegate, NSWindowDelegate, NSMenu
             for token in currentDisplayOrder {
                 if let v = byToken[token], !v.isEmpty { parts.append(v) }
             }
-            titleText = parts.isEmpty ? "" : " " + parts.joined(separator: " · ")
+            let firstLine = parts.isEmpty ? "" : " " + parts.joined(separator: " · ")
+            if let second = netSecondLine {
+                titleText = (firstLine.isEmpty ? "" : firstLine + "\n") + second
+            } else {
+                titleText = firstLine
+            }
         }
 
+        let isMultiline = titleText.contains("\n")
+        let fontSize: CGFloat = isMultiline ? 9.5 : 12
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byWordWrapping
+        para.alignment = .center
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium),
+            .paragraphStyle: para
         ]
+        button.cell?.wraps = isMultiline
+        button.cell?.isScrollable = false
         button.attributedTitle = NSAttributedString(string: titleText, attributes: attrs)
         button.toolTip = "电量 \(battery.percent)% | CPU \(cpuPowerText) (\(cpuPower.source.shortBadge)) | \(battery.stateLabel) \(currentSigned) | 限充 \(battery.limitStopSoc)% | SoC \(tempText)\(ecBoardTip) | 风扇 \(fanText) RPM\(autoBadge)\n左键打开仪表盘 · 右键快捷菜单"
     }

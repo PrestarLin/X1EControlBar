@@ -840,7 +840,7 @@ struct DashboardView: View {
                         store.actionDelegate?.handleSetDisplayOptions(o)
                     }
                     if store.displayOptions.showNet {
-                        displayToggleRow("网速并排显示上传 + 下载", isOn: store.displayOptions.netShowBoth) {
+                        displayToggleRow("网速上下两行显示（下载 / 上传）", isOn: store.displayOptions.netShowBoth) {
                             var o = store.displayOptions; o.netShowBoth.toggle()
                             store.actionDelegate?.handleSetDisplayOptions(o)
                         }
